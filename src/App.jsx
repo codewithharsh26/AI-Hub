@@ -9,7 +9,7 @@ import './App.css'
 const CHAT_STORAGE_KEY = 'ai-hub-chat-history'
 const THEME_STORAGE_KEY = 'ai-hub-theme'
 const REQUEST_TIMEOUT_MS = 30000
-const API_URL = 'http://localhost:3001/api/chat'
+const API_URL = 'https://ai-hub-jf3e.onrender.com/api/chat'
 
 function loadTheme() {
   try {
