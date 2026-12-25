@@ -1,15 +1,15 @@
+
 import { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import './App.css'
 
-
-
-
 const CHAT_STORAGE_KEY = 'ai-hub-chat-history'
 const THEME_STORAGE_KEY = 'ai-hub-theme'
 const REQUEST_TIMEOUT_MS = 30000
+
 const API_URL = 'https://ai-hub-jf3e.onrender.com/api/chat'
+const UPLOAD_API_URL = 'https://ai-hub-jf3e.onrender.com/api/upload'
 
 function loadTheme() {
   try {
@@ -71,14 +71,22 @@ function App() {
   const [theme, setTheme] = useState(loadTheme)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [openChatMenuId, setOpenChatMenuId] = useState(null)
+
   const [message, setMessage] = useState('')
   const [copiedMessageId, setCopiedMessageId] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [chatState, setChatState] = useState(loadChatState)
 
+  // Document upload states
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadStatus, setUploadStatus] = useState('')
+  const [uploadedDocument, setUploadedDocument] = useState(null)
+
   const dropdownRef = useRef(null)
   const conversationRef = useRef(null)
   const messageInputRef = useRef(null)
+  const fileInputRef = useRef(null)
 
   const { conversations, activeConversationId } = chatState
 
@@ -89,6 +97,7 @@ function App() {
   const messages = activeConversation?.messages ?? []
   const messageCount = messages.length
 
+  // Save theme
   useEffect(() => {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme)
@@ -97,7 +106,7 @@ function App() {
     }
   }, [theme])
 
-  // Dropdown ke bahar click karne par menu band hoga.
+  // Close model dropdown on outside click
   useEffect(() => {
     function handleOutsideClick(event) {
       if (
@@ -115,7 +124,7 @@ function App() {
     }
   }, [])
 
-  // Naya message aane par messages container neeche scroll hoga.
+  // Auto scroll
   useEffect(() => {
     const conversationElement = conversationRef.current
 
@@ -125,7 +134,7 @@ function App() {
     })
   }, [messageCount, isLoading, activeConversationId])
 
-  // Chat history browser mein save rahegi.
+  // Save chat history
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -142,10 +151,102 @@ function App() {
     setDropdownOpen(false)
   }
 
+  // Select document
+  function handleFileChange(event) {
+    const file = event.target.files?.[0]
+
+    if (!file) return
+
+    const allowedExtensions = ['pdf', 'docx', 'txt']
+    const extension = file.name.split('.').pop().toLowerCase()
+
+    if (!allowedExtensions.includes(extension)) {
+      setSelectedFile(null)
+      setUploadStatus('Only PDF, DOCX and TXT files are allowed.')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setSelectedFile(null)
+      setUploadStatus('File size must be less than 10 MB.')
+      event.target.value = ''
+      return
+    }
+
+    setSelectedFile(file)
+    setUploadStatus('')
+  }
+
+  // Remove selected file
+  function removeSelectedFile() {
+    if (isUploading) return
+
+    setSelectedFile(null)
+    setUploadStatus('')
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  // Upload document to backend
+  async function uploadDocument() {
+    if (!selectedFile || isUploading) return
+
+    const formData = new FormData()
+    formData.append('document', selectedFile)
+
+    setIsUploading(true)
+    setUploadStatus('Uploading and processing document...')
+
+    try {
+      const response = await fetch(UPLOAD_API_URL, {
+        method: 'POST',
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.details || 'Document upload failed.',
+        )
+      }
+
+      setUploadedDocument({
+        documentId: data.documentId,
+        originalName: data.originalName,
+        totalChunks: data.totalChunks,
+      })
+
+      setUploadStatus(
+        `Document processed successfully! ${data.totalChunks} chunks created.`,
+      )
+
+      setSelectedFile(null)
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    } catch (error) {
+      console.error('Document upload error:', error)
+
+      setUploadStatus(
+        error.message || 'Unable to upload document.',
+      )
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  // Copy AI response
   async function copyAiResponse(text, messageId) {
     try {
       await navigator.clipboard.writeText(text)
+
       setCopiedMessageId(messageId)
+
       setTimeout(() => {
         setCopiedMessageId((currentId) =>
           currentId === messageId ? null : currentId,
@@ -157,11 +258,13 @@ function App() {
     }
   }
 
+  // Edit AI response
   function editAiResponse(text) {
     setMessage(text)
     messageInputRef.current?.focus()
   }
 
+  // New chat
   function startNewChat() {
     if (isLoading) return
 
@@ -182,6 +285,7 @@ function App() {
     setMessage('')
   }
 
+  // Open previous chat
   function openConversation(conversationId) {
     if (isLoading) return
 
@@ -195,6 +299,7 @@ function App() {
     setMessage('')
   }
 
+  // Delete chat
   function deleteConversation(conversationId) {
     if (isLoading) return
 
@@ -219,6 +324,7 @@ function App() {
     }
   }
 
+  // Send chat message with RAG document support
   async function sendMessage(event) {
     event.preventDefault()
 
@@ -229,7 +335,6 @@ function App() {
     const conversationId =
       activeConversationId ?? crypto.randomUUID()
 
-    // Purane messages ko API ke liye conversation history mein convert karo.
     const history = messages.map((item) => ({
       role: item.model === 'You' ? 'user' : 'assistant',
       content: item.text,
@@ -240,7 +345,6 @@ function App() {
       model: 'You',
     }
 
-    // User ka message turant chat mein add karo.
     setChatState((currentState) => {
       const currentConversation =
         currentState.conversations.find(
@@ -287,13 +391,12 @@ function App() {
       controller.abort()
     }, REQUEST_TIMEOUT_MS)
 
-    // Selected model ke according provider decide hoga.
     const provider =
-    selectedModel === 'GPT'
-    ? 'openrouter'
-    : selectedModel === 'Groq'
-      ? 'groq'
-      : 'gemini'
+      selectedModel === 'GPT'
+        ? 'openrouter'
+        : selectedModel === 'Groq'
+          ? 'groq'
+          : 'gemini'
 
     try {
       const response = await fetch(API_URL, {
@@ -305,6 +408,7 @@ function App() {
           provider,
           message: text,
           history,
+          documentId: uploadedDocument?.documentId || null,
         }),
         signal: controller.signal,
       })
@@ -324,7 +428,6 @@ function App() {
         throw new Error('AI ne empty response diya.')
       }
 
-      // Selected AI ka response same conversation mein save karo.
       setChatState((currentState) => ({
         ...currentState,
         conversations: currentState.conversations.map(
@@ -362,6 +465,8 @@ function App() {
 
   return (
     <div className="app" data-theme={theme}>
+
+      {/* Sidebar */}
       <aside className="sidebar">
         <h2>✦ AI Hub</h2>
 
@@ -436,9 +541,12 @@ function App() {
         </div>
       </aside>
 
+      {/* Main Chat Area */}
       <main className="chat-area">
+
         <header className="topbar">
           <span>AI Assistant</span>
+
           <button
             className="theme-toggle"
             type="button"
@@ -471,6 +579,7 @@ function App() {
           </button>
         </header>
 
+        {/* Conversation */}
         <section
           className="conversation"
           aria-label="Chat messages"
@@ -500,24 +609,26 @@ function App() {
                     key={messageId}
                   >
                     {isAiMessage ? (
-  <div className="markdown-content">
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        table: ({ ...props }) => (
-          <div className="markdown-table-wrap">
-            <table {...props} />
-          </div>
-        ),
-      }}
-    >
-      {item.text.replace(/<br\s*\/?>/gi, '\n')}
-    </ReactMarkdown>
-  </div>
-) : (
-  <p>{item.text}</p>
-)}
+                      <div className="markdown-content">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            table: ({ ...props }) => (
+                              <div className="markdown-table-wrap">
+                                <table {...props} />
+                              </div>
+                            ),
+                          }}
+                        >
+                          {item.text.replace(/<br\s*\/?>/gi, '\n')}
+                        </ReactMarkdown>
+                      </div>
+                    ) : (
+                      <p>{item.text}</p>
+                    )}
+
                     <span>{item.model}</span>
+
                     {isAiMessage && (
                       <div className="ai-message-actions">
                         <button
@@ -553,6 +664,7 @@ function App() {
                             </svg>
                           )}
                         </button>
+
                         <button
                           type="button"
                           aria-label="Edit response"
@@ -583,7 +695,73 @@ function App() {
           )}
         </section>
 
+        {/* Hidden Document Input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.txt"
+          onChange={handleFileChange}
+          hidden
+          disabled={isUploading}
+        />
+
+        {/* Selected Document */}
+        {selectedFile && (
+          <div className="selected-file">
+            <span>📄 {selectedFile.name}</span>
+
+            <button
+              type="button"
+              onClick={removeSelectedFile}
+              disabled={isUploading}
+              aria-label="Remove selected file"
+            >
+              ×
+            </button>
+
+            <button
+              type="button"
+              onClick={uploadDocument}
+              disabled={isUploading}
+            >
+              {isUploading ? 'Processing...' : 'Upload'}
+            </button>
+          </div>
+        )}
+
+        {uploadStatus && (
+          <p
+            className="upload-status"
+            role="status"
+            aria-live="polite"
+          >
+            {uploadStatus}
+          </p>
+        )}
+
+        {uploadedDocument && (
+          <p className="uploaded-document">
+            Uploaded: {uploadedDocument.originalName}
+            {' · '}
+            {uploadedDocument.totalChunks} chunks
+          </p>
+        )}
+
+        {/* Message Composer */}
         <form className="message-box" onSubmit={sendMessage}>
+
+          {/* Attach Document Button */}
+          <button
+            type="button"
+            className="attach-button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading}
+            aria-label="Attach document"
+            title="Attach document"
+          >
+            +
+          </button>
+
           <input
             ref={messageInputRef}
             type="text"
@@ -597,32 +775,17 @@ function App() {
           <div className="model-dropdown" ref={dropdownRef}>
             {dropdownOpen && (
               <div className="model-menu">
-                <button
-                  type="button"
-                  className={selectedModel === 'GPT' ? 'active' : ''}
-                  onClick={() => chooseModel('GPT')}
-                >
-                  <span>GPT</span>
-                  {selectedModel === 'GPT' && <span>✓</span>}
-                </button>
-
-                <button
-                  type="button"
-                  className={selectedModel === 'Groq' ? 'active' : ''}
-                  onClick={() => chooseModel('Groq')}
-                >
-                  <span>Groq</span>
-                  {selectedModel === 'Groq' && <span>✓</span>}
-                </button>
-
-                <button
-                  type="button"
-                  className={selectedModel === 'Gemini' ? 'active' : ''}
-                  onClick={() => chooseModel('Gemini')}
-                >
-                  <span>Gemini</span>
-                  {selectedModel === 'Gemini' && <span>✓</span>}
-                </button>
+                {['GPT', 'Groq', 'Gemini'].map((model) => (
+                  <button
+                    key={model}
+                    type="button"
+                    className={selectedModel === model ? 'active' : ''}
+                    onClick={() => chooseModel(model)}
+                  >
+                    <span>{model}</span>
+                    {selectedModel === model && <span>✓</span>}
+                  </button>
+                ))}
               </div>
             )}
 
@@ -673,6 +836,7 @@ function App() {
         <p className="disclaimer">
           AI Hub can make mistakes. Check important information.
         </p>
+
       </main>
     </div>
   )
