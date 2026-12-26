@@ -3,6 +3,7 @@ const express = require("express");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs/promises");
+const fsSync = require("fs");
 
 const { connectDB } = require("../config/db");
 const { extractText } = require("../rag/documentLoader");
@@ -12,10 +13,17 @@ const { saveDocument } = require("../rag/vectorStore");
 
 const router = express.Router();
 
-// 1. File storage configuration
+// 1. Create uploads directory automatically
+const uploadDir = path.join(__dirname, "../uploads");
+
+fsSync.mkdirSync(uploadDir, { recursive: true });
+
+console.log("Upload directory ready:", uploadDir);
+
+// 2. File storage configuration
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        cb(null, path.join(__dirname, "../uploads"));
+        cb(null, uploadDir);
     },
 
     filename: (req, file, cb) => {
@@ -29,7 +37,7 @@ const storage = multer.diskStorage({
     }
 });
 
-// 2. Allowed file types
+// 3. Allowed file types
 const fileFilter = (req, file, cb) => {
     const allowedExtensions = [".pdf", ".docx", ".txt"];
     const extension = path.extname(file.originalname).toLowerCase();
@@ -41,7 +49,7 @@ const fileFilter = (req, file, cb) => {
     }
 };
 
-// 3. Multer configuration
+// 4. Multer configuration
 const upload = multer({
     storage,
     fileFilter,
@@ -50,7 +58,7 @@ const upload = multer({
     }
 });
 
-// 4. Upload and process document
+// 5. Upload and process document
 router.post("/", upload.single("document"), async (req, res) => {
 
     let filePath = null;
@@ -143,7 +151,7 @@ router.post("/", upload.single("document"), async (req, res) => {
     }
 });
 
-// Multer errors
+// 6. Multer errors
 router.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) {
         return res.status(400).json({
