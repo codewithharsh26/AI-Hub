@@ -39,3 +39,5 @@ server/uploads/
 server/sample.docx
 server/samplea.pdf
 server/samplee.txt
+# Private company knowledge base documents
+server/company-documents/

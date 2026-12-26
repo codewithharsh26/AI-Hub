@@ -26,9 +26,17 @@ async function saveDocument(documentData, chunks, embeddings) {
         const documentsCollection = db.collection("documents");
         const chunksCollection = db.collection("chunks");
 
+        // Document metadata
+        const metadata = {
+            source: documentData.source || "user",
+            visibility: documentData.visibility || "private",
+            ownerId: documentData.ownerId || null
+        };
+
         const document = {
             filename: documentData.filename,
             fileType: documentData.fileType,
+            ...metadata,
             totalChunks: chunks.length,
             createdAt: new Date(),
         };
@@ -42,18 +50,22 @@ async function saveDocument(documentData, chunks, embeddings) {
             chunkIndex: index,
             text: chunk,
             vector: embeddings[index],
+            ...metadata,
             createdAt: new Date(),
         }));
 
         try {
             await chunksCollection.insertMany(chunkDocuments);
         } catch (error) {
+            await chunksCollection.deleteMany({ documentId });
             await documentsCollection.deleteOne({ _id: documentId });
             throw error;
         }
 
         console.log("Document Saved Successfully!");
         console.log("Document ID:", documentId);
+        console.log("Source:", metadata.source);
+        console.log("Visibility:", metadata.visibility);
         console.log("Total Chunks Saved:", chunkDocuments.length);
 
         return {

@@ -1,5 +1,10 @@
 
+const path = require("path");
 const { MongoClient } = require("mongodb");
+
+require("dotenv").config({
+    path: path.join(__dirname, "../.env")
+});
 
 if (!process.env.MONGODB_URI) {
     throw new Error("MONGODB_URI is missing from server/.env");
