@@ -11,6 +11,7 @@ const cors = require("cors");
 const { GoogleGenAI } = require("@google/genai");
 const { searchSimilarChunks } = require("./rag/vectorSearch");
 const { connectDB } = require("./config/db");
+const { routeQuery } = require("./services/queryRouter");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -217,32 +218,60 @@ app.post("/api/chat", async (req, res) => {
     }));
 
   try {
-    await connectDB();
-    // -----------------------------
-    // RAG: RETRIEVE DOCUMENT CONTEXT
-    // -----------------------------
-    let documentContext = "";
-    console.log("RAG: Searching relevant document chunks...");
+    
+// -----------------------------
+// SMART QUERY ROUTING
+// -----------------------------
 
-    const relevantChunks = await searchSimilarChunks(
-      message.trim(),
-      documentId,
-      5
-    );
+const routing = routeQuery(message);
 
-    if (relevantChunks.length > 0) {
-      documentContext = relevantChunks
-        .map(
-          (chunk, index) =>
-            `Context ${index + 1}:\n${chunk.text}`
-        )
-        .join("\n\n");
-    }
+console.log("Query Route:", routing.route);
+console.log("Routing Reason:", routing.reason);
 
-    console.log(
-      "RAG: Retrieved chunks:",
-      relevantChunks.length
-    );
+let documentContext = "";
+let relevantChunks = [];
+
+// -----------------------------
+// RAG: ONLY FOR KNOWLEDGE QUERIES
+// -----------------------------
+
+if (routing.route === "rag") {
+  await connectDB();
+
+  console.log("RAG: Searching relevant document chunks...");
+
+  relevantChunks = await searchSimilarChunks(
+    message.trim(),
+    documentId,
+    5
+  );
+
+  if (relevantChunks.length > 0) {
+    documentContext = relevantChunks
+      .map(
+        (chunk, index) =>
+          `Context ${index + 1}:\n${chunk.text}`
+      )
+      .join("\n\n");
+  }
+
+  console.log(
+    "RAG: Retrieved chunks:",
+    relevantChunks.length
+  );
+}
+
+// -----------------------------
+// LIVE ROUTE - NOT IMPLEMENTED YET
+// -----------------------------
+
+if (routing.route === "live") {
+  return res.status(501).json({
+    error: "Live information integration is not implemented yet.",
+    route: "live"
+  });
+}
+
 
 
     // -----------------------------
