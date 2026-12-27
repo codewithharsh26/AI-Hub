@@ -54,6 +54,7 @@ const chatLimiter = rateLimit({
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
+  "https://ai-hub-omega-wheat.vercel.app",
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -216,18 +217,11 @@ app.post("/api/chat", async (req, res) => {
     }));
 
   try {
-
     await connectDB();
-
-  
-
-    
     // -----------------------------
     // RAG: RETRIEVE DOCUMENT CONTEXT
     // -----------------------------
-
     let documentContext = "";
-
     console.log("RAG: Searching relevant document chunks...");
 
     const relevantChunks = await searchSimilarChunks(
