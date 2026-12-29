@@ -13,8 +13,14 @@ const { searchSimilarChunks } = require("./rag/vectorSearch");
 const { connectDB } = require("./config/db");
 const { routeQuery } = require("./services/queryRouter");
 
+
 const app = express();
+
+// Trust Render's reverse proxy
+app.set("trust proxy", 1);
+
 const PORT = process.env.PORT || 3001;
+
 
 // -----------------------------
 // API CONFIGURATION
