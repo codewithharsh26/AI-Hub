@@ -53,7 +53,7 @@ const chatLimiter = rateLimit({
 });
 
 // -----------------------------
-// MIDDLEWARE
+// CORS CONFIGURATION
 // -----------------------------
 
 const allowedOrigins = [
@@ -61,23 +61,41 @@ const allowedOrigins = [
   "http://127.0.0.1:5173",
   "https://ai-hub-harsh-940e.vercel.app",
   "https://ai-hub-omega-wheat.vercel.app",
+  process.env.FRONTEND_URL,
 ].filter(Boolean);
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
 
-      return callback(new Error("Not allowed by CORS"));
-    },
-  })
-);
+    console.error("Blocked CORS Origin:", origin);
 
-app.use("/api/chat", chatLimiter);
+    return callback(new Error("Not allowed by CORS"));
+  },
+
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+
+  allowedHeaders: ["Content-Type", "Authorization"],
+
+  optionsSuccessStatus: 204,
+};
+
+// CORS must run before routes and rate limiting
+app.use(cors(corsOptions));
+
+// -----------------------------
+// GENERAL MIDDLEWARE
+// -----------------------------
 
 app.use(express.json({ limit: "1mb" }));
+
+// -----------------------------
+// RATE LIMITER
+// -----------------------------
+
+app.use("/api/chat", chatLimiter);
 
 // -----------------------------
 // DOCUMENT UPLOAD ROUTE
@@ -198,8 +216,7 @@ app.post("/api/chat", async (req, res) => {
   // Message length validation
   if (message.length > 5000) {
     return res.status(400).json({
-      error:
-        "Message is too long. Maximum 5000 characters allowed.",
+      error: "Message is too long. Maximum 5000 characters allowed.",
     });
   }
 
@@ -244,9 +261,7 @@ app.post("/api/chat", async (req, res) => {
     if (routing.route === "rag") {
       await connectDB();
 
-      console.log(
-        "RAG: Searching available knowledge sources..."
-      );
+      console.log("RAG: Searching available knowledge sources...");
 
       relevantChunks = await searchSimilarChunks(
         message.trim(),
@@ -271,10 +286,7 @@ ${chunk.text}
           .join("\n\n");
       }
 
-      console.log(
-        "RAG: Retrieved chunks:",
-        relevantChunks.length
-      );
+      console.log("RAG: Retrieved chunks:", relevantChunks.length);
 
       console.log(
         "RAG: Document context available:",
@@ -288,8 +300,7 @@ ${chunk.text}
 
     if (routing.route === "live") {
       return res.status(501).json({
-        error:
-          "Live information integration is not implemented yet.",
+        error: "Live information integration is not implemented yet.",
         route: "live",
       });
     }
