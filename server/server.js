@@ -52,10 +52,12 @@ const chatLimiter = rateLimit({
 // MIDDLEWARE
 // -----------------------------
 
+
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "https://ai-hub-harsh-940e.vercel.app",
+  "https://ai-hub-omega-wheat.vercel.app",
 ].filter(Boolean);
 
 app.use(cors({
